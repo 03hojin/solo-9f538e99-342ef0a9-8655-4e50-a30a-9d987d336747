@@ -1,0 +1,16 @@
+FROM python:3.12-slim
+
+WORKDIR /app
+COPY requirements.txt /app/requirements.txt
+RUN pip install --no-cache-dir -r /app/requirements.txt
+
+COPY gsb/ /app/gsb/
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    JOBS_DIR=/data/jobs \
+    REGISTRY_FILE=/data/registry.json
+RUN mkdir -p /data/jobs
+
+EXPOSE 5000
+CMD ["python3", "-I", "/app/gsb/app.py"]

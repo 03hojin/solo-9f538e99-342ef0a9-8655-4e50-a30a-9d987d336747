@@ -1,0 +1,48 @@
+services:
+  license:
+    build:
+      context: .
+      dockerfile: Dockerfile.license
+    image: gsb-license:local
+    restart: unless-stopped
+    environment:
+      LEASE_SECONDS: "10"
+      LICENSE_DB: /data/license.sqlite3
+      LICENSE_PORT: "5001"
+    volumes:
+      - licdata:/data
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:5001/healthz', timeout=2).status==200 else 1)"]
+      interval: 4s
+      timeout: 3s
+      retries: 6
+    ports:
+      - "5001:5001"
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    image: gsb-web:local
+    restart: unless-stopped
+    environment:
+      LICENSE_URL: http://license:5001
+      JOBS_DIR: /data/jobs
+      REGISTRY_FILE: /data/registry.json
+      STOP_GRACE_SECONDS: "8"
+    volumes:
+      - webdata:/data
+    depends_on:
+      license:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:5000/healthz', timeout=2).status==200 else 1)"]
+      interval: 4s
+      timeout: 3s
+      retries: 6
+    ports:
+      - "5000:5000"
+
+volumes:
+  licdata:
+  webdata:

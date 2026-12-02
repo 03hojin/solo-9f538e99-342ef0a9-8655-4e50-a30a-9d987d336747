@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GSB 两笔 CI 仿真作业 · 浮动席位演练</title>
+<style>
+  :root {
+    --bg: #0f1410; --panel: #172019; --line: #2a3a2c; --ink: #e6efe4;
+    --muted: #8fa38e; --accent: #7fd17a; --warn: #e0b84c; --bad: #e06d5a;
+    --ok: #6fcf97; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.5 system-ui, -apple-system, "Noto Sans SC", sans-serif; }
+  header { padding: 18px 26px 10px; border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 21px; letter-spacing: .3px; }
+  header p { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+  main { display: grid; grid-template-columns: 380px 1fr; gap: 18px;
+         padding: 18px 26px 40px; align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line);
+          border-radius: 10px; padding: 16px 18px; }
+  .card h2 { margin: 0 0 12px; font-size: 15px; font-weight: 600; color: var(--accent); }
+  .row { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0;
+         border-bottom: 1px dashed rgba(143,163,142,.15); }
+  .row:last-child { border-bottom: 0; }
+  .k { color: var(--muted); font-size: 13px; }
+  .v { font-family: var(--mono); font-size: 13px; text-align: right; }
+  .badge { display: inline-block; padding: 2px 9px; border-radius: 999px;
+           font-size: 12px; font-family: var(--mono); border: 1px solid; }
+  .b-held { color: var(--ok); border-color: var(--ok); }
+  .b-free { color: var(--muted); border-color: var(--muted); }
+  .b-revoked { color: var(--bad); border-color: var(--bad); }
+  .b-warn { color: var(--warn); border-color: var(--warn); }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  input[type=number], input[type=text] { width: 100%; padding: 7px 9px; border-radius: 7px;
+           border: 1px solid var(--line); background: #0d120e; color: var(--ink);
+           font-family: var(--mono); }
+  button { cursor: pointer; border-radius: 7px; border: 1px solid var(--line);
+           background: #1e2a20; color: var(--ink); padding: 8px 12px; font-size: 13px; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: #2c4a2e; border-color: #3f6b42; }
+  button.danger { background: #432a25; border-color: #6b3f36; }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .bar { height: 10px; border-radius: 6px; background: #0d120e; overflow: hidden;
+         border: 1px solid var(--line); margin-top: 4px; }
+  .bar > span { display: block; height: 100%; background: linear-gradient(90deg,#3f6b42,#9be08a); }
+  .bar.low > span { background: linear-gradient(90deg,#6b3f36,#e0b84c); }
+  .jobs { display: flex; flex-direction: column; gap: 14px; }
+  .job { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .job header { display: flex; justify-content: space-between; align-items: center;
+                padding: 12px 16px; background: #131b15; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .job header:hover { background: #162018; }
+  .job .title { font-family: var(--mono); font-size: 14px; }
+  .job .title small { color: var(--muted); font-family: inherit; margin-left: 8px; }
+  .job .body { padding: 14px 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 22px; }
+  @media (max-width: 720px) { .job .body { grid-template-columns: 1fr; } }
+  .job .body > section { min-width: 0; }
+  .ev { max-height: 230px; overflow: auto; font-family: var(--mono); font-size: 12px;
+        color: var(--muted); border-top: 1px dashed var(--line); margin-top: 10px; padding-top: 8px;
+        grid-column: 1 / -1; }
+  .ev div { padding: 1px 0; }
+  .ev b { color: var(--ink); font-weight: 500; }
+  .note { color: var(--warn); font-size: 12px; margin-top: 8px; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 8px; }
+  .legend { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  #banner { margin: 0 26px; padding: 10px 14px; border-radius: 8px; display: none;
+            background: #432a25; border: 1px solid #6b3f36; font-size: 13px; }
+  .glance { display: flex; gap: 26px; flex-wrap: wrap; }
+  .glance .big { font-family: var(--mono); font-size: 22px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>两笔 CI 仿真作业 · 单浮动席位演练</h1>
+  <p>真实 Linux 进程：主进程与子进程。浮动许可：租期到期未续签即停工，迟到答复不恢复；上一笔全部进程退出后下一笔才拿席。</p>
+</header>
+<div id="banner"></div>
+
+<main>
+  <div class="stack" id="left" style="display:flex;flex-direction:column;gap:18px">
+    <section class="card">
+      <h2>浮动席位</h2>
+      <div class="glance">
+        <div><div class="k">租期</div><div class="big" id="lease-x">—</div></div>
+        <div><div class="k">到期倒计时</div><div class="big" id="left-x">—</div></div>
+      </div>
+      <div class="bar" id="lease-bar"><span style="width:0%"></span></div>
+      <div style="margin-top:12px">
+        <div class="row"><span class="k">许可服务</span><span class="v" id="lic-reach">—</span></div>
+        <div class="row"><span class="k">占席作业</span><span class="v" id="seat-holder">—</span></div>
+        <div class="row"><span class="k">席位状态</span><span class="v" id="seat-state">—</span></div>
+        <div class="row"><span class="k">续签延迟设置</span><span class="v" id="delay-x">—</span></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>提交样例作业</h2>
+      <label>单笔运行时长 / 秒（主进程）</label>
+      <input type="number" id="exit-after" value="8" min="0" max="120" step="0.5">
+      <label>子进程额外滞留 / 秒</label>
+      <input type="number" id="linger" value="6" min="0" max="120" step="0.5">
+      <div class="btns">
+        <button class="primary" id="submit">提交作业</button>
+        <button id="submit2">再提交一笔（排队拿席）</button>
+      </div>
+      <p class="hint">提交后先拿租约再启动真实进程；下一笔只能在上一笔主/子进程全部退出、席位释放后才能运行。</p>
+    </section>
+
+    <section class="card">
+      <h2>许可服务延迟答复</h2>
+      <label>延迟秒数（仅作用于下一次续签请求）</label>
+      <input type="number" id="delay-secs" value="13" min="0" max="600" step="0.5">
+      <label>作用次数</label>
+      <input type="number" id="delay-count" value="1" min="0" max="10" step="1">
+      <label>延迟答复的形态</label>
+      <select id="delay-mode" style="width:100%;padding:7px 9px;border-radius:7px;border:1px solid #2a3a2c;background:#0d120e;color:#e6efe4">
+        <option value="refuse">如实复核：过期即拒签（推荐）</option>
+        <option value="grant_late">演练：伪造迟到的“批准”</option>
+      </select>
+      <div class="btns">
+        <button id="arm-delay">设置延迟答复</button>
+        <button class="danger" id="reset">重置演练</button>
+      </div>
+      <p class="hint">把延迟设得比租期长：作业在租期内继续跑，到期即停工，迟到答复被如实判为拒签；即使迟到答复伪造为“批准”，作业也不会恢复。</p>
+    </section>
+  </div>
+
+  <section>
+    <div class="card" style="margin-bottom:18px">
+      <h2>当前结果</h2>
+      <div class="row"><span class="k">当前占席</span><span class="v" id="now-holder">无</span></div>
+      <div class="row"><span class="k">下一笔可开跑</span><span class="v" id="next-ok">—</span></div>
+      <div class="row"><span class="k">最近一笔结果</span><span class="v" id="last-result">—</span></div>
+    </div>
+    <div class="jobs" id="jobs"></div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const state = { jobs: [], serverOffset: 0 };
+
+function fmtTime(ts) {
+  if (!ts) return "—";
+  return new Date(ts * 1000).toLocaleTimeString("zh-CN", {hour12:false}) + "." +
+         String(Math.floor((ts % 1) * 1000)).padStart(3, "0");
+}
+function fmtDur(s) {
+  if (s === null || s === undefined) return "—";
+  return s.toFixed(1) + "s";
+}
+function badge(text, cls) {
+  return `<span class="badge ${cls}">${text}</span>`;
+}
+const statusText = {
+  starting: ["启动中", "b-warn"],
+  waiting_seat: ["等席位", "b-warn"], running: ["运行中", "b-held"],
+  stopping: ["停工中", "b-warn"], finished: ["已结束", "b-free"],
+};
+const resultText = {
+  completed: "正常跑完", stopped_lease_expired: "到期停工",
+  stopped_by_operator: "人工提前停工", stopped_before_start: "开跑前取消",
+};
+function phase(job) {
+  const p = job.phase || "waiting_seat";
+  return statusText[p] || [p, "b-free"];
+}
+
+function renderJob(job) {
+  const elapsed = (job.lease_expires_at && job.lease_seconds)
+      ? Math.max(0, job.lease_expires_at - (Date.now() / 1000 + state.serverOffset))
+      : null;
+  const leaseLeft = elapsed === null ? "—" : fmtDur(elapsed);
+  const [ptext, pcls] = phase(job);
+  const workerDead = job.worker_alive === false && !["finished"].includes(job.phase);
+  const mainAlive = job.main_pid && !job.main_exited_at;
+  const childAlive = job.child_pid && !job.child_exited_at;
+  const evs = (job.events || []).slice(-30).map(e =>
+      `<div>${fmtTime(e.ts)} <b>${e.kind}</b> ${JSON.stringify(e.detail)}</div>`).join("") || "<div>（暂无事件）</div>";
+  return `
+  <article class="job" data-run="${job.run_id}">
+    <header>
+      <div class="title">${job.run_id}<small>${job.label || ""} · 主 ${fmtDur(job.exit_after)} / 子 +${fmtDur(job.linger)}</small></div>
+      <div>${badge(ptext, pcls)} ${job.result ? badge(resultText[job.result] || job.result, job.result === "stopped_lease_expired" ? "b-revoked" : "b-free") : ""}</div>
+    </header>
+    <div class="body">
+      <section>
+        <div class="row"><span class="k">租约</span><span class="v">${job.lease_id ? job.lease_id.slice(0, 10) : "—"}</span></div>
+        <div class="row"><span class="k">租期</span><span class="v">${fmtDur(job.lease_seconds)}</span></div>
+        <div class="row"><span class="k">到期于</span><span class="v">${fmtTime(job.lease_expires_at ? job.lease_expires_at - state.serverOffset : null)}</span></div>
+        <div class="row"><span class="k">剩余</span><span class="v">${leaseLeft}</span></div>
+        <div class="row"><span class="k">续签</span><span class="v">${job.renewal_pending ? "等待答复" : (job.renewal_last_result || "—")}</span></div>
+      </section>
+      <section>
+        <div class="row"><span class="k">主进程 PID</span><span class="v">${job.main_pid || "—"} ${mainAlive ? badge("alive", "b-held") : (job.main_pid ? badge("exited", "b-free") : "")}</span></div>
+        <div class="row"><span class="k">子进程 PID</span><span class="v">${job.child_pid || "—"} ${childAlive ? badge("alive", "b-held") : (job.child_pid ? badge("exited", "b-free") : "")}</span></div>
+        <div class="row"><span class="k">全部进程退出</span><span class="v">${job.all_processes_gone ? "是" : "否"}</span></div>
+        <div class="row"><span class="k">席位释放</span><span class="v">${job.seat_released ? fmtTime(job.lease_released_at) : "否"}</span></div>
+        <div class="row"><span class="k">停工原因</span><span class="v">${job.stop_reason || "—"}</span></div>
+        <div class="btns">
+          <button onclick="stopJob('${job.run_id}')" ${["finished","queued"].includes(job.phase) ? "disabled" : ""}>提前停工</button>
+          <button onclick="releaseManual('${job.run_id}')" ${(job.phase === "finished" || job.all_processes_gone) ? "" : "disabled"}>最终释放</button>
+        </div>
+      </section>
+      <section class="ev">${evs}</section>
+      ${job.note ? `<div class="note" style="grid-column:1/-1">${job.note}</div>` : ""}
+      ${workerDead ? `<div class="note" style="grid-column:1/-1">worker 已退出但阶段仍是 ${job.phase}，请看事件。</div>` : ""}
+    </div>
+  </article>`;
+}
+
+function lockCountdowns(job) { return job; }
+
+function render() {
+  const lic = state.license || {};
+  $("lic-reach").innerHTML = lic.reachable ? badge("正常", "b-held") : badge("不可达", "b-revoked");
+  const seat = lic.seat;
+  if (seat) {
+    $("seat-holder").textContent = seat.run_id;
+    $("seat-state").innerHTML = badge(seat.status, seat.status === "held" ? "b-held" : "b-revoked");
+    $("lease-x").textContent = fmtDur(seat.lease_seconds);
+    const remaining = Math.max(0, seat.expires_at - (Date.now() / 1000 + state.serverOffset));
+    $("left-x").textContent = fmtDur(remaining);
+    const pct = seat.lease_seconds ? Math.min(100, 100 * remaining / seat.lease_seconds) : 0;
+    $("lease-bar").querySelector("span").style.width = pct + "%";
+    $("lease-bar").classList.toggle("low", pct < 40);
+    $("now-holder").textContent = seat.run_id;
+  } else {
+    $("seat-holder").textContent = "空闲";
+    $("seat-state").innerHTML = badge("held by none", "b-free");
+    $("lease-x").textContent = fmtDur(lic.lease_seconds);
+    $("left-x").textContent = "—";
+    $("lease-bar").querySelector("span").style.width = "0%";
+    $("now-holder").textContent = "无（可开跑）";
+  }
+  const d = lic.delay || {};
+  $("delay-x").textContent = d.remaining > 0 ? `${d.seconds}s × 剩 ${d.remaining}（${d.mode}）` : "无";
+  const running = state.jobs.filter(j => j.phase === "running" || j.phase === "stopping")
+                            .filter(j => j.worker_alive !== false);
+  const waiting = state.jobs.filter(j => j.phase === "waiting_seat" && j.worker_alive !== false);
+  $("next-ok").textContent = seat
+      ? `等 ${seat.run_id} 的主/子进程全部退出并释放席位`
+      : (waiting.length ? `排队中：${waiting[0].run_id} 正在申请` : "可立即提交");
+  const last = state.jobs.find(j => j.result);
+  $("last-result").textContent = last ? `${last.run_id} → ${resultText[last.result] || last.result}` : "—";
+
+  $("jobs").innerHTML = state.jobs.map(renderJob).join("") ||
+      `<div class="card"><span class="hint">还没有作业。先提交一笔样例作业。</span></div>`;
+}
+
+async function refresh() {
+  try {
+    const r = await fetch("/api/state");
+    const data = await r.json();
+    state.license = data.license;
+    state.jobs = data.jobs;
+    state.serverOffset = data.license && data.license.server_time
+        ? data.license.server_time - Date.now() / 1000 : 0;
+    $("banner").style.display = "none";
+    render();
+  } catch (e) {
+    const b = $("banner");
+    b.textContent = "无法读取 /api/state：" + e;
+    b.style.display = "block";
+  }
+}
+
+async function submit(andMore) {
+  const body = {
+    exit_after: Number($("exit-after").value),
+    linger: Number($("linger").value),
+    label: andMore ? "排队第二笔" : "样例作业",
+  };
+  const r = await fetch("/api/jobs", {method:"POST", headers:{"content-type":"application/json"},
+                                       body: JSON.stringify(body)});
+  if (!r.ok) alert("提交失败：" + await r.text());
+  refresh();
+}
+async function stopJob(runId) {
+  await fetch(`/api/jobs/${runId}/stop`, {method:"POST"});
+  refresh();
+}
+async function releaseManual(runId) {
+  const r = await fetch(`/api/jobs/${runId}/release`, {method:"POST"});
+  if (!r.ok) alert("释放被拒：" + await r.text());
+  refresh();
+}
+async function armDelay() {
+  const body = {
+    seconds: Number($("delay-secs").value),
+    count: Number($("delay-count").value),
+    mode: $("delay-mode").value,
+  };
+  const r = await fetch("/api/delay", {method: "POST",
+    headers: {"content-type": "application/json"},
+    body: JSON.stringify(body)});
+  if (!r.ok) alert("设置失败：" + await r.text());
+  refresh();
+}
+async function resetAll() {
+  if (!confirm("重置会清空本地作业列表与许可服务租约记录，确定？")) return;
+  await fetch("/api/reset", {method:"POST"});
+  refresh();
+}
+
+$("submit").onclick = () => submit(false);
+$("submit2").onclick = () => submit(true);
+$("arm-delay").onclick = armDelay;
+$("reset").onclick = resetAll;
+refresh();
+setInterval(refresh, 1000);
+</script>
+</body>
+</html>
